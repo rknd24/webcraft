@@ -60,4 +60,15 @@ class AnsHistory(Base):
     user_id: Mapped[int] = mapped_column( ForeignKey("users.user_id", ondelete="CASCADE"))
     selected_option_id: Mapped[int] = mapped_column( ForeignKey("option.option_id", ondelete="RESTRICT"))
     time_stamp: Mapped[datetime] = mapped_column(DateTime, default=datetime.utcnow)
+
+class RefreshToken(Base):
+    __tablename__ = "refresh_token"
+
+    token_id: Mapped[int] = mapped_column( Identity(start=1, always=True), primary_key=True)
+    user_id: Mapped[int] = mapped_column( ForeignKey("users.user_id", ondelete="CASCADE"), index=True)
+    hash_key: Mapped[str] = mapped_column(Text, unique=True)
+    expires_at: Mapped[datetime] = mapped_column(DateTime)
+    is_revoked: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
+
+
     
