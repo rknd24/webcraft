@@ -9,6 +9,7 @@ from sqlalchemy import text
 from sqlalchemy import Boolean
 from sqlalchemy import DateTime
 from sqlalchemy import MetaData
+from sqlalchemy import CheckConstraint
 from datetime import datetime
 
 class Base(DeclarativeBase):
@@ -20,9 +21,15 @@ class Base(DeclarativeBase):
 
 class User(Base):
     __tablename__ = "users"
+    __table_args__ = (
+        CheckConstraint("mail_address = lower(mail_address)", name = "users_mail_address_lower_check"),
+    )
 
     user_id: Mapped[int] = mapped_column( Identity(start=1, always=True), primary_key=True)
     user_name: Mapped[str] = mapped_column(String(50))
+    mail_address: Mapped[str] = mapped_column(String(), unique=True)
+    hashed_password: Mapped[str] = mapped_column(String())
+
 
 class Category(Base):
     __tablename__ = "category"
