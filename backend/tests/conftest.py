@@ -4,6 +4,10 @@ from dotenv import load_dotenv
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
 import pytest
+
+# conftest.py の、app を読み込む行より、前に
+os.environ["JWT_SECRET_KEY"] = "test-only-secret-key-do-not-use-in-production-0123456789" #appを読み込んだ瞬間にload_dotenvを呼んでしまうから
+
 from app.main import app
 from app.database import get_db
 from fastapi.testclient import TestClient
