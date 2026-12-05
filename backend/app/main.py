@@ -1,10 +1,11 @@
 from fastapi import FastAPI, HTTPException, Depends
 from sqlalchemy import select, func
-from app.models import Category, Question, Option
+from app.models import User, Category, Question, Option
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app.rules import validate_choices
-from app.schemas import CategoryOut, QuestionOut, AnswerIn, AnswerOut
+from app.schemas import CategoryOut, QuestionOut, AnswerIn, AnswerOut, RegisterIn, RegisterOut
+from app.security import make_hash_password
 
 app = FastAPI()
 
@@ -15,6 +16,20 @@ def load_question_with_options(db, que_id):
     options = db.scalars(select(Option).where(Option.que_id == que_id)).all()
     validate_choices([option.is_correct for option in options])
     return q, options
+
+
+@app.post("/register",response_model=RegisterOut, status_code=201)
+def register(body: RegisterIn, db: Session= Depends(get_db)):
+    m = db.scalars(select(User).where(User.mail_address == body.mail_address)).first()
+    if m is not None:
+        raise HTTPException(status_code=409, detail="メールアドレスが存在しています")
+    hash_password = make_hash_password(body.password)
+    user = (User(user_name=body.user_name, mail_address=body.mail_address, hashed_password=hash_password))
+    db.add(user)
+    db.commit()
+    db.refresh(user)
+    return RegisterOut(user_id=user.user_id, user_name=user.user_name, mail_address=user.mail_address)
+
 
 
 @app.get("/categories",response_model=list[CategoryOut])
