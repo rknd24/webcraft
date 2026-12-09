@@ -12,6 +12,7 @@ SECRET_KEY = os.environ["JWT_SECRET_KEY"]
 
 ph = PasswordHasher()
 ACCESS_TOKEN_MINUTES = 15
+REFRESH_TOKEN_DAYS = 7
 
 def make_hash_password(password):
     hashed_password = ph.hash(password)
