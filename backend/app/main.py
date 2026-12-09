@@ -1,13 +1,18 @@
-from fastapi import FastAPI, HTTPException, Depends
+from fastapi import FastAPI, HTTPException, Depends, Response
 from sqlalchemy import select, func
-from app.models import User, Category, Question, Option
+from app.models import User, Category, Question, Option, RefreshToken
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app.rules import validate_choices
-from app.schemas import CategoryOut, QuestionOut, AnswerIn, AnswerOut, RegisterIn, RegisterOut
-from app.security import make_hash_password
+from app.schemas import CategoryOut, QuestionOut, AnswerIn, AnswerOut, RegisterIn, RegisterOut, LoginIn, LoginOut
+from app.security import make_hash_password, verify_password, create_access_token, create_refresh_token, hash_refresh_token, ACCESS_TOKEN_MINUTES, REFRESH_TOKEN_DAYS
+from datetime import datetime, timedelta, timezone
 
 app = FastAPI()
+
+SECONDS_IN_A_DAY = 86400
+SECONDS_IN_A_MINUTE = 60
+
 
 def load_question_with_options(db, que_id):
     q = db.scalars(select(Question).where(Question.que_id == que_id, Question.is_deleted == False)).first()
@@ -18,7 +23,7 @@ def load_question_with_options(db, que_id):
     return q, options
 
 
-@app.post("/register",response_model=RegisterOut, status_code=201)
+@app.post("/register", response_model=RegisterOut, status_code=201)
 def register(body: RegisterIn, db: Session= Depends(get_db)):
     m = db.scalars(select(User).where(User.mail_address == body.mail_address)).first()
     if m is not None:
@@ -30,6 +35,28 @@ def register(body: RegisterIn, db: Session= Depends(get_db)):
     db.refresh(user)
     return RegisterOut(user_id=user.user_id, user_name=user.user_name, mail_address=user.mail_address)
 
+
+@app.post("/login", response_model=LoginOut, status_code=200)
+def login(body: LoginIn, response: Response, db: Session= Depends(get_db)):
+    user = db.scalars(select(User).where(User.mail_address == body.mail_address)).first()
+    if user is None:
+        raise HTTPException(status_code=401, detail="メールアドレスが違います")
+    result = verify_password(body.password, user.hashed_password)
+    if result == False:
+        raise HTTPException(status_code=401, detail="パスワードが違います")
+    access_token = create_access_token(user.user_id)
+    refresh_token = create_refresh_token()
+    hash_token = hash_refresh_token(refresh_token)
+    new_refresh_token = (RefreshToken(user_id=user.user_id, hash_key=hash_token, expires_at=datetime.now(tz=timezone.utc).replace(tzinfo=None) + timedelta(days=REFRESH_TOKEN_DAYS)))
+    db.add(new_refresh_token)
+    db.commit()
+    db.refresh(new_refresh_token)
+    # secureは未定
+    response.set_cookie(key="access_token_key", value=access_token, httponly=True, samesite="lax", max_age=ACCESS_TOKEN_MINUTES*SECONDS_IN_A_MINUTE) 
+    response.set_cookie(key="refresh_token_key", value=refresh_token, httponly=True, samesite="lax", max_age=REFRESH_TOKEN_DAYS*SECONDS_IN_A_DAY)
+    return LoginOut(user_id=user.user_id, user_name=user.user_name, mail_address=user.mail_address)
+
+    
 
 
 @app.get("/categories",response_model=list[CategoryOut])

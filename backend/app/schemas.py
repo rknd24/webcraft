@@ -37,3 +37,17 @@ class RegisterOut(BaseModel):
     user_id: int
     user_name: str
     mail_address: str
+
+class LoginIn(BaseModel):
+    mail_address: EmailStr = Field(max_length=254)
+    password: str = Field(min_length=1, max_length=128)
+
+    @field_validator("mail_address")
+    @classmethod
+    def lower_mail_address(cls, mail_address):
+        return mail_address.lower()
+
+class LoginOut(BaseModel):
+    user_id: int
+    user_name: str
+    mail_address: str
