@@ -3,7 +3,7 @@ from datetime import datetime, timedelta, timezone
 from sqlalchemy import select
 
 from app.models import RefreshToken
-from app.security import hash_refresh_token, verify_access_token
+from app.security import create_hash_refresh_token, verify_access_token
 
 
 def test_ログイン成功で200と小文字のメールが返りトークンは本文に入らない(client):
@@ -39,7 +39,7 @@ def test_DBにはリフレッシュトークンのハッシュが保存される
     res = client.post("/login", json={"mail_address": "taro123@gmail.com", "password": "kusakusakusaTaro123"})
     refresh_token = res.cookies["refresh_token_key"]
     row = db_session.scalars(select(RefreshToken)).first()
-    assert row.hash_key == hash_refresh_token(refresh_token)
+    assert row.hash_key == create_hash_refresh_token(refresh_token)
     assert row.hash_key != refresh_token
 
 

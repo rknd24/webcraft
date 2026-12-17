@@ -1,19 +1,20 @@
-from fastapi import FastAPI, HTTPException, Depends, Response
+from fastapi import FastAPI, HTTPException, Depends, Response, Cookie
 from sqlalchemy import select, func
 from app.models import User, Category, Question, Option, RefreshToken
 from sqlalchemy.orm import Session
 from app.database import get_db
 from app.rules import validate_choices
 from app.schemas import CategoryOut, QuestionOut, AnswerIn, AnswerOut, RegisterIn, RegisterOut, LoginIn, LoginOut
-from app.security import make_hash_password, verify_password, create_access_token, create_refresh_token, hash_refresh_token, ACCESS_TOKEN_MINUTES, REFRESH_TOKEN_DAYS
+from app.security import make_hash_password, verify_password, create_access_token, create_refresh_token, create_hash_refresh_token, ACCESS_TOKEN_MINUTES, REFRESH_TOKEN_DAYS
 from datetime import datetime, timedelta, timezone
+from typing import Annotated
 
 app = FastAPI()
 
 SECONDS_IN_A_DAY = 86400
 SECONDS_IN_A_MINUTE = 60
 
-
+# 問題IDから問題文と選択肢を取り出す共通関数
 def load_question_with_options(db, que_id):
     q = db.scalars(select(Question).where(Question.que_id == que_id, Question.is_deleted == False)).first()
     if q is None:
@@ -46,7 +47,7 @@ def login(body: LoginIn, response: Response, db: Session= Depends(get_db)):
         raise HTTPException(status_code=401, detail="パスワードが違います")
     access_token = create_access_token(user.user_id)
     refresh_token = create_refresh_token()
-    hash_token = hash_refresh_token(refresh_token)
+    hash_token = create_hash_refresh_token(refresh_token)
     new_refresh_token = (RefreshToken(user_id=user.user_id, hash_key=hash_token, expires_at=datetime.now(tz=timezone.utc).replace(tzinfo=None) + timedelta(days=REFRESH_TOKEN_DAYS)))
     db.add(new_refresh_token)
     db.commit()
@@ -56,8 +57,24 @@ def login(body: LoginIn, response: Response, db: Session= Depends(get_db)):
     response.set_cookie(key="refresh_token_key", value=refresh_token, httponly=True, samesite="lax", max_age=REFRESH_TOKEN_DAYS*SECONDS_IN_A_DAY)
     return LoginOut(user_id=user.user_id, user_name=user.user_name, mail_address=user.mail_address)
 
-    
 
+# アクセストークンの有効期限が切れた際に新しいものに更新する
+@app.post("/update", status_code=204)
+def update(response:Response, db: Session= Depends(get_db), refresh_token_key: Annotated[str | None, Cookie()] = None):
+    if refresh_token_key is None:
+        raise HTTPException(status_code=401, detail="Cookieが見つかりません")
+    hash_refresh_token = create_hash_refresh_token(refresh_token_key)
+    matched_refresh_token = db.scalars(select(RefreshToken).where(RefreshToken.hash_key == hash_refresh_token)).first()
+    if matched_refresh_token is None:
+        raise HTTPException(status_code=401, detail="不正なキーです")
+    if matched_refresh_token.is_revoked == True:
+        raise HTTPException(status_code=401, detail="不正なキーです")
+    if matched_refresh_token.expires_at < datetime.now(tz=timezone.utc).replace(tzinfo=None):
+        raise HTTPException(status_code=401, detail="不正なキーです")
+    new_access_token = create_access_token(matched_refresh_token.user_id)
+    response.set_cookie(key="access_token_key", value=new_access_token, httponly=True, samesite="lax", max_age=ACCESS_TOKEN_MINUTES*SECONDS_IN_A_MINUTE)
+    return
+    
 
 @app.get("/categories",response_model=list[CategoryOut])
 def get_categories(db: Session=Depends(get_db)):

@@ -32,7 +32,7 @@ def create_refresh_token():
     refresh_token = secrets.token_urlsafe(32)
     return refresh_token
 
-def hash_refresh_token(token):
+def create_hash_refresh_token(token):
     hash_refresh_token = hashlib.sha256(token.encode()).hexdigest()
     return hash_refresh_token
 
